@@ -38,7 +38,7 @@ app.use(cors({
 
         }
  
-        return callback(new Error("Цей сайт не дозволений для запитів."));
+        return callback(new Error("This site does not allow requests."));
 
     }
 
@@ -66,7 +66,7 @@ app.post("/api/recipe", async (req, res) => {
 
         return res.status(400).json({
 
-            error: "Вкажіть назву страви до 100 символів."
+            error: "Geben Sie den Namen des Gerichts mit maximal 100 Zeichen an."
 
         });
 
@@ -124,7 +124,7 @@ Gib realistische Zutatenmengen und Zubereitungsschritte an.`,
  
         if (!response.text) {
 
-            throw new Error("Gemini повернув порожню відповідь.");
+            throw new Error("Gemini gab eine leere Antwort zurück.");
 
         }
  
