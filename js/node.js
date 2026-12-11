@@ -1,104 +1,186 @@
+
 const express = require('express');
-const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
-const cors = require('cors');
-require('dotenv').config();
+const fs = require('fs/promises');
+const path = require('path');
+const crypto = require('crypto');
 
 const app = express();
-app.use(express.json());
-app.use(cors());
+const PORT = 5000;
 
-// Pseudo-Datenbank (in Realität: MongoDB, PostgreSQL, etc.)
-const users = [];
+app.use(express.json({ limit: '1mb' }));
 
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
+// =====================================
+// 1. DATENBANK-PFADE
+// =====================================
 
-// REGISTRIERUNG
-app.post('/api/register', async (req, res) => {
+const DATA_DIR = path.join(
+    __dirname,
+    '..',
+    'recipe-ai-api',
+    'data'
+);
+
+const RECIPES_FILE = path.join(
+    DATA_DIR,
+    'recipes.json'
+);
+
+// =====================================
+// 2. DATENBANK INITIALISIEREN
+// =====================================
+
+async function initializeDatabase() {
+    await fs.mkdir(DATA_DIR, { recursive: true });
+
     try {
-        const { name, email, password } = req.body;
-        
-        // Validierung
-        if (!name || !email || !password) {
-            return res.status(400).json({ message: 'Alle Felder erforderlich' });
-        }
-        
-        // E-Mail bereits vorhanden?
-        if (users.find(u => u.email === email)) {
-            return res.status(400).json({ message: 'E-Mail existiert bereits' });
-        }
-        
-        // ⭐ PASSWORT HASHEN (wichtig!)
-        const hashedPassword = await bcrypt.hash(password, 10);
-        
-        // Benutzer speichern
-        const user = {
-            id: users.length + 1,
-            name,
-            email,
-            password: hashedPassword // ← GEHASHED! Nicht lesbar!
-        };
-        users.push(user);
-        
-        res.json({ message: 'Registrierung erfolgreich', user: { id: user.id, name, email } });
+        await fs.access(RECIPES_FILE);
     } catch (error) {
-        res.status(500).json({ message: 'Fehler: ' + error.message });
-    }
-});
+        if (error.code !== 'ENOENT') throw error;
 
-// LOGIN
-app.post('/api/login', async (req, res) => {
-    try {
-        const { email, password } = req.body;
-        
-        // Benutzer finden
-        const user = users.find(u => u.email === email);
-        if (!user) {
-            return res.status(401).json({ message: 'E-Mail oder Passwort falsch' });
-        }
-        
-        // ⭐ PASSWORT VERGLEICHEN (gehashed)
-        const passwordValid = await bcrypt.compare(password, user.password);
-        if (!passwordValid) {
-            return res.status(401).json({ message: 'E-Mail oder Passwort falsch' });
-        }
-        
-        // ⭐ TOKEN ERSTELLEN
-        const token = jwt.sign(
-            { id: user.id, email: user.email },
-            JWT_SECRET,
-            { expiresIn: '24h' }
+        await fs.writeFile(
+            RECIPES_FILE,
+            '[]',
+            'utf8'
         );
-        
-        res.json({
-            message: 'Anmeldung erfolgreich',
-            token,
-            name: user.name,
-            email: user.email
-        });
-    } catch (error) {
-        res.status(500).json({ message: 'Fehler: ' + error.message });
     }
-});
+}
 
-// Geschützte Route (Beispiel)
-app.get('/api/profile', (req, res) => {
-    const token = req.headers.authorization?.split(' ')[1];
-    
-    if (!token) {
-        return res.status(401).json({ message: 'Token erforderlich' });
+// =====================================
+// 3. JSON LESEN
+// =====================================
+
+async function getRecipes() {
+    const data = await fs.readFile(
+        RECIPES_FILE,
+        'utf8'
+    );
+
+    const recipes = JSON.parse(data);
+
+    if (!Array.isArray(recipes)) {
+        throw new Error('Ungültige JSON-Datenbank');
     }
-    
+
+    return recipes;
+}
+
+// =====================================
+// 4. JSON SPEICHERN
+// =====================================
+
+async function saveRecipes(recipes) {
+    const tempFile = RECIPES_FILE + '.tmp';
+
+    await fs.writeFile(
+        tempFile,
+        JSON.stringify(recipes, null, 4),
+        'utf8'
+    );
+
+    await fs.rename(tempFile, RECIPES_FILE);
+}
+
+// =====================================
+// 5. SCHREIBZUGRIFFE VERWALTEN
+// =====================================
+
+let writeQueue = Promise.resolve();
+
+function queueWrite(operation) {
+    const task = writeQueue.then(operation);
+
+    writeQueue = task.catch(() => {});
+
+    return task;
+}
+
+// =====================================
+// 6. ALLE REZEPTE ABRUFEN
+// =====================================
+
+app.get('/api/recipes', async (req, res) => {
     try {
-        const decoded = jwt.verify(token, JWT_SECRET);
-        const user = users.find(u => u.id === decoded.id);
-        
-        res.json({ user: { id: user.id, name: user.name, email: user.email } });
+        const recipes = await getRecipes();
+
+        res.json(recipes);
+
     } catch (error) {
-        res.status(401).json({ message: 'Ungültiger Token' });
+        console.error(error);
+
+        res.status(500).json({
+            message: 'Rezepte konnten nicht geladen werden.'
+        });
     }
 });
 
-app.listen(5000, () => {
-    console.log('✅ Server läuft auf http://localhost:5000');
+// =====================================
+// 7. NEUES REZEPT HINZUFÜGEN
+// =====================================
+
+app.post('/api/recipes', async (req, res) => {
+    try {
+        const recipe = req.body;
+
+        if (
+            !recipe ||
+            typeof recipe.title !== 'string' ||
+            !recipe.title.trim()
+        ) {
+            return res.status(400).json({
+                message: 'Rezeptname fehlt.'
+            });
+        }
+
+        const newRecipe = await queueWrite(async () => {
+
+            const recipes = await getRecipes();
+
+            const newRecipe = {
+                ...recipe,
+                id: crypto.randomUUID(),
+                title: recipe.title.trim()
+            };
+
+            recipes.push(newRecipe);
+
+            await saveRecipes(recipes);
+
+            return newRecipe;
+        });
+
+        res.status(201).json({
+            message: 'Rezept erfolgreich gespeichert!',
+            recipe: newRecipe
+        });
+
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            message: 'Rezept konnte nicht gespeichert werden.'
+        });
+    }
 });
+
+// =====================================
+// 8. SERVER STARTEN
+// =====================================
+
+async function startServer() {
+    try {
+        await initializeDatabase();
+
+        app.listen(PORT, () => {
+            console.log(
+                `RezeptID läuft auf http://localhost:${PORT}`
+            );
+        });
+
+    } catch (error) {
+        console.error('Server konnte nicht starten:', error);
+        process.exit(1);
+    }
+}
+
+startServer();
+
