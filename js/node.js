@@ -184,3 +184,75 @@ async function startServer() {
 
 startServer();
 
+// =====================================
+// 9.Rezept bearbeiten
+// =====================================
+
+app.put('/api/recipes/:id', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const updatedRecipe = req.body;
+
+        await queueWrite(async () => {
+            const recipes = await getRecipes();
+
+            const index = recipes.findIndex(
+                recipe => recipe.id === id
+            );
+
+            if (index === -1) {
+                return res.status(404).json({
+                    message: 'Rezept nicht gefunden.'
+                });
+            }
+
+            recipes[index] = {
+                ...recipes[index],
+                ...updatedRecipe,
+                id: recipes[index].id
+            };
+
+            await saveRecipes(recipes);
+        });
+
+        res.json({ message: 'Rezept geändert!' });
+
+    } catch (error) {
+        res.status(500).json({
+            message: 'Rezept konnte nicht geändert werden.'
+        });
+    }
+});
+
+// =====================================
+// 9.Rezept löschen
+// =====================================
+
+app.delete('/api/recipes/:id', async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        await queueWrite(async () => {
+            const recipes = await getRecipes();
+
+            const filteredRecipes = recipes.filter(
+                recipe => recipe.id !== id
+            );
+
+            if (filteredRecipes.length === recipes.length) {
+                return res.status(404).json({
+                    message: 'Rezept nicht gefunden.'
+                });
+            }
+
+            await saveRecipes(filteredRecipes);
+        });
+
+        res.json({ message: 'Rezept gelöscht!' });
+
+    } catch (error) {
+        res.status(500).json({
+            message: 'Rezept konnte nicht gelöscht werden.'
+        });
+    }
+});
