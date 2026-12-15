@@ -142,6 +142,26 @@ const recipeModal = recipeModalElement
     : null;
 
 
+// =====================================
+// MODAL – FOCUS-WARNING BEHEBEN
+// =====================================
+
+if (recipeModalElement) {
+
+    recipeModalElement.addEventListener(
+        'hide.bs.modal',
+        function () {
+
+            if (
+                recipeModalElement.contains(document.activeElement)
+            ) {
+                document.activeElement.blur();
+            }
+
+        }
+    );
+
+}
 // KI-Rezept anzeigen
 
 document.querySelectorAll('.btn-view:not([data-recipe-id])')
