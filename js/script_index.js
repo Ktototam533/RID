@@ -6,7 +6,7 @@
 // =====================================
 
 if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/RID/js/sw.js')
+    navigator.serviceWorker.register('./sw.js')
         .then(reg => {
             console.log('Service Worker registriert:', reg);
         })
@@ -14,6 +14,7 @@ if ('serviceWorker' in navigator) {
             console.error('Service Worker Fehler:', err);
         });
 }
+
 
 
 // =====================================
@@ -231,51 +232,49 @@ document.querySelectorAll('.btn-view').forEach(button => {
 });
 
 
+
 // =====================================
-// 6. EIGENE REZEPTE – NODE.JS API
+// 6. EIGENE REZEPTE – LOCAL STORAGE
 // =====================================
 
-// Lokaler Node.js-Server
-const RECIPES_API = 'http://127.0.0.1:5000/api/recipes';
+const STORAGE_KEY = 'rezeptID_userRecipes';
 
 const recipeContainer = document.getElementById('recipeContainer');
-
 const newRecipeForm = document.getElementById('newRecipeForm');
 
 let userRecipes = [];
 
-
-// =====================================
-// 7. REZEPTE VOM SERVER LADEN
-// =====================================
-
-async function loadUserRecipes() {
-
+function saveUserRecipes() {
     try {
+        localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify(userRecipes)
+        );
+        return true;
+    } catch (error) {
+        console.error(error);
+        alert('Speicher voll. Bitte verwende ein kleineres Foto.');
+        return false;
+    }
+}
 
-        const response = await fetch(RECIPES_API);
 
-        if (!response.ok) {
-            throw new Error('Rezepte konnten nicht geladen werden.');
-        }
+// =====================================
+// 7. REZEPTE LADEN
+// =====================================
 
-        userRecipes = await response.json();
+function loadUserRecipes() {
+    try {
+        userRecipes = JSON.parse(
+            localStorage.getItem(STORAGE_KEY) || '[]'
+        );
 
         renderUserRecipes();
 
     } catch (error) {
-
-        console.error(error);
-
-        const status = document.getElementById('newRecipeStatus');
-
-        if (status) {
-            status.textContent =
-                'Verbindung zum Rezeptserver fehlgeschlagen.';
-        }
-
+        console.error('Fehler beim Laden:', error);
+        userRecipes = [];
     }
-
 }
 
 
@@ -284,19 +283,13 @@ async function loadUserRecipes() {
 // =====================================
 
 function addListItems(list, items) {
-
     list.replaceChildren();
 
     items.forEach(text => {
-
         const li = document.createElement('li');
-
         li.textContent = text;
-
         list.appendChild(li);
-
     });
-
 }
 
 
@@ -319,129 +312,64 @@ function renderUserRecipes() {
         column.dataset.category = recipe.category || '';
 
         const card = document.createElement('div');
-
         card.className = 'recipe-card';
 
-
-        // Rezeptbild
-
+        // Bild
         if (recipe.image) {
-
             const image = document.createElement('img');
 
             image.src = recipe.image;
-
             image.alt = recipe.title;
-
             image.className = 'recipe-image';
 
             card.appendChild(image);
-
         }
 
-
-        // Rezeptinhalt
-
         const body = document.createElement('div');
-
         body.className = 'recipe-body';
 
-
-        // Titel
-
         const title = document.createElement('h3');
-
         title.className = 'recipe-title';
-
         title.textContent = recipe.title;
 
-
-        // Zeit und Portionen
-
         const info = document.createElement('div');
-
         info.className = 'recipe-info';
-
         info.textContent =
-            `${recipe.time || ''} | ${recipe.servings || ''}`;
-
-
-        // Beschreibung
+            `${recipe.time} | ${recipe.servings}`;
 
         const description = document.createElement('p');
-
         description.className = 'recipe-description';
-
-        description.textContent = recipe.description || '';
-
-
-        // Buttons
+        description.textContent = recipe.description;
 
         const buttons = document.createElement('div');
-
         buttons.className = 'recipe-buttons';
 
-
-        // Ansehen
-
         const viewButton = document.createElement('button');
-
         viewButton.type = 'button';
-
         viewButton.className = 'btn-view';
-
         viewButton.textContent = 'Ansehen';
-
         viewButton.dataset.recipeId = recipe.id;
 
-
-        // Bearbeiten
-
         const editButton = document.createElement('button');
-
         editButton.type = 'button';
-
         editButton.textContent = 'Bearbeiten';
-
         editButton.dataset.action = 'edit';
-
         editButton.dataset.recipeId = recipe.id;
 
-
-        // Löschen
-
         const deleteButton = document.createElement('button');
-
         deleteButton.type = 'button';
-
         deleteButton.textContent = 'Löschen';
-
         deleteButton.dataset.action = 'delete';
-
         deleteButton.dataset.recipeId = recipe.id;
 
+        buttons.append(viewButton, editButton, deleteButton);
 
-        buttons.append(
-            viewButton,
-            editButton,
-            deleteButton
-        );
-
-        body.append(
-            title,
-            info,
-            description,
-            buttons
-        );
-
+        body.append(title, info, description, buttons);
         card.appendChild(body);
-
         column.appendChild(card);
 
         recipeContainer.prepend(column);
-
     });
-
 }
 
 
@@ -451,20 +379,20 @@ function renderUserRecipes() {
 
 if (newRecipeForm) {
 
-    newRecipeForm.addEventListener('submit', async function(event) {
+    newRecipeForm.addEventListener('submit', function(event) {
 
         event.preventDefault();
 
         const formData = new FormData(newRecipeForm);
 
         const splitLines = value =>
-
             value.split(/\r?\n/)
                 .map(item => item.trim())
                 .filter(Boolean);
 
-
         const recipe = {
+
+            id: Date.now().toString(),
 
             title: formData.get('title').trim(),
 
@@ -476,7 +404,8 @@ if (newRecipeForm) {
 
             category: formData.get('category'),
 
-            image: formData.get('image').trim(),
+            // Das ausgewählte Foto
+            image: selectedImage,
 
             ingredients: splitLines(
                 formData.get('ingredients')
@@ -485,50 +414,30 @@ if (newRecipeForm) {
             steps: splitLines(
                 formData.get('steps')
             )
-
         };
 
+        userRecipes.push(recipe);
 
-        try {
-
-            const response = await fetch(RECIPES_API, {
-
-                method: 'POST',
-
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-
-                body: JSON.stringify(recipe)
-
-            });
-
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(
-                    data.message || 'Speichern fehlgeschlagen.'
-                );
-            }
-
-            newRecipeForm.reset();
-
-            document.getElementById('newRecipeStatus').textContent =
-                'Rezept wurde gespeichert!';
-
-            await loadUserRecipes();
-
-        } catch (error) {
-
-            console.error(error);
-
-            document.getElementById('newRecipeStatus').textContent =
-                'Rezept konnte nicht gespeichert werden.';
-
+        if (!saveUserRecipes()) {
+            userRecipes.pop();
+            return;
         }
 
-    });
+        renderUserRecipes();
 
+        newRecipeForm.reset();
+
+        selectedImage = '';
+
+        if (imagePreview) {
+            imagePreview.src = '';
+            imagePreview.style.display = 'none';
+        }
+
+        document.getElementById('newRecipeStatus').textContent =
+            'Rezept wurde erfolgreich gespeichert!';
+
+    });
 }
 
 
@@ -536,11 +445,9 @@ if (newRecipeForm) {
 // 11. REZEPT BEARBEITEN
 // =====================================
 
-recipeContainer.addEventListener('click', async function(event) {
+recipeContainer.addEventListener('click', function(event) {
 
-    const button = event.target.closest(
-        'button[data-action]'
-    );
+    const button = event.target.closest('button[data-action]');
 
     if (!button) return;
 
@@ -552,7 +459,6 @@ recipeContainer.addEventListener('click', async function(event) {
 
     if (!recipe) return;
 
-
     if (button.dataset.action === 'edit') {
 
         const newTitle = prompt(
@@ -560,49 +466,19 @@ recipeContainer.addEventListener('click', async function(event) {
             recipe.title
         );
 
-        if (newTitle === null || !newTitle.trim()) {
+        if (newTitle === null || !newTitle.trim()) return;
+
+        const oldTitle = recipe.title;
+
+        recipe.title = newTitle.trim();
+
+        if (!saveUserRecipes()) {
+            recipe.title = oldTitle;
             return;
         }
 
-        try {
-
-            const response = await fetch(
-                `${RECIPES_API}/${encodeURIComponent(id)}`,
-                {
-
-                    method: 'PUT',
-
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-
-                    body: JSON.stringify({
-
-                        ...recipe,
-
-                        title: newTitle.trim()
-
-                    })
-
-                }
-            );
-
-            if (!response.ok) {
-                throw new Error('Bearbeiten fehlgeschlagen.');
-            }
-
-            await loadUserRecipes();
-
-        } catch (error) {
-
-            console.error(error);
-
-            alert('Rezept konnte nicht bearbeitet werden.');
-
-        }
-
+        renderUserRecipes();
     }
-
 
     // =====================================
     // 12. REZEPT LÖSCHEN
@@ -616,36 +492,25 @@ recipeContainer.addEventListener('click', async function(event) {
 
         if (!confirmed) return;
 
-        try {
+        const oldRecipes = [...userRecipes];
 
-            const response = await fetch(
-                `${RECIPES_API}/${encodeURIComponent(id)}`,
-                {
-                    method: 'DELETE'
-                }
-            );
+        userRecipes = userRecipes.filter(
+            item => item.id !== id
+        );
 
-            if (!response.ok) {
-                throw new Error('Löschen fehlgeschlagen.');
-            }
-
-            await loadUserRecipes();
-
-        } catch (error) {
-
-            console.error(error);
-
-            alert('Rezept konnte nicht gelöscht werden.');
-
+        if (!saveUserRecipes()) {
+            userRecipes = oldRecipes;
+            return;
         }
 
+        renderUserRecipes();
     }
 
 });
 
 
 // =====================================
-// 13. DETAILS EIGENER REZEPTE ANZEIGEN
+// 13. DETAILS EIGENER REZEPTE
 // =====================================
 
 recipeContainer.addEventListener('click', function(event) {
@@ -662,13 +527,11 @@ recipeContainer.addEventListener('click', function(event) {
 
     if (!recipe) return;
 
-
     document.getElementById('userRecipeModalTitle').textContent =
         recipe.title;
 
     document.getElementById('userRecipeModalInfo').textContent =
-        `${recipe.time || ''} | ${recipe.servings || ''}`;
-
+        `${recipe.time} | ${recipe.servings}`;
 
     addListItems(
         document.getElementById('userRecipeModalIngredients'),
@@ -680,54 +543,65 @@ recipeContainer.addEventListener('click', function(event) {
         recipe.steps || []
     );
 
-
-    bootstrap.Modal
-        .getOrCreateInstance(
-            document.getElementById('userRecipeModal')
-        )
-        .show();
+    bootstrap.Modal.getOrCreateInstance(
+        document.getElementById('userRecipeModal')
+    ).show();
 
 });
 
 
 // =====================================
-// 14. BEIM SEITENSTART REZEPTE LADEN
+// 14. BEIM SEITENSTART
 // =====================================
 
 if (recipeContainer) {
     loadUserRecipes();
 }
 
+
 // =====================================
 // 15. Neue Fotos
 // =====================================
+
 const imageInput = document.getElementById("newRecipeImage");
 const imagePreview = document.getElementById("imagePreview");
 
 let selectedImage = "";
 
-imageInput.addEventListener("change", function () {
-    const file = this.files[0];
+if (imageInput && imagePreview) {
 
-    if (!file) {
-        selectedImage = "";
-        imagePreview.style.display = "none";
-        return;
-    }
+    imageInput.addEventListener("change", function () {
 
-    if (!file.type.startsWith("image/")) {
-        alert("Bitte wähle eine Bilddatei aus.");
-        this.value = "";
-        return;
-    }
+        const file = this.files[0];
 
-    const reader = new FileReader();
+        if (!file) {
+            selectedImage = "";
+            imagePreview.style.display = "none";
+            return;
+        }
 
-    reader.onload = function (event) {
-        selectedImage = event.target.result;
-        imagePreview.src = selectedImage;
-        imagePreview.style.display = "block";
-    };
+        if (!file.type.startsWith("image/")) {
+            alert("Bitte wähle ein Bild aus.");
+            this.value = "";
+            return;
+        }
 
-    reader.readAsDataURL(file);
-});
+        // Maximal 5 MB
+        if (file.size > 5 * 1024 * 1024) {
+            alert("Das Bild darf maximal 5 MB groß sein.");
+            this.value = "";
+            return;
+        }
+
+        const reader = new FileReader();
+
+        reader.onload = function (event) {
+            selectedImage = event.target.result;
+            imagePreview.src = selectedImage;
+            imagePreview.style.display = "block";
+        };
+
+        reader.readAsDataURL(file);
+    });
+}
+
