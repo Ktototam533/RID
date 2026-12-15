@@ -1,14 +1,21 @@
 
-const CACHE_NAME = 'recipeBox-v1';
+const CACHE_NAME = 'recipeID-v3';
 
 const BASE_PATH = '/RID/';
 
+// Wichtige Dateien deiner Website
 const urlsToCache = [
-    BASE_PATH,
-    BASE_PATH + 'index.html'
+    '/RID/',
+    '/RID/index.html',
+    '/RID/manifest.json',
+    '/RID/chef.png'
 ];
 
+
+// =====================================
 // INSTALL
+// =====================================
+
 self.addEventListener('install', event => {
 
     event.waitUntil(
@@ -19,56 +26,87 @@ self.addEventListener('install', event => {
 
 });
 
+
+// =====================================
 // FETCH
+// =====================================
+
 self.addEventListener('fetch', event => {
 
-    if (event.request.method !== 'GET') return;
+    const request = event.request;
 
-    const url = new URL(event.request.url);
+    if (request.method !== 'GET') return;
 
+    const url = new URL(request.url);
+
+    // Nur eigene Website-Dateien
     if (url.origin !== self.location.origin) return;
 
     event.respondWith(
-        fetch(event.request)
-            .then(response => {
+        caches.match(request)
+            .then(async cachedResponse => {
 
-                if (response.ok) {
-                    const copy = response.clone();
-
-                    caches.open(CACHE_NAME).then(cache => {
-                        cache.put(event.request, copy);
-                    });
+                if (cachedResponse) {
+                    return cachedResponse;
                 }
 
-                return response;
+                try {
 
-            })
-            .catch(async () => {
+                    const response = await fetch(request);
 
-                const cached = await caches.match(event.request);
+                    if (response.ok) {
 
-                if (cached) return cached;
+                        const cache = await caches.open(CACHE_NAME);
 
-                if (event.request.mode === 'navigate') {
-                    return caches.match(BASE_PATH + 'index.html');
+                        cache.put(request, response.clone());
+
+                    }
+
+                    return response;
+
+                } catch (error) {
+
+                    // Offline-Fallback für Seiten
+                    if (request.mode === 'navigate') {
+
+                        return caches.match(
+                            BASE_PATH + 'index.html'
+                        );
+
+                    }
+
+                    return new Response(
+                        'Diese Datei ist offline nicht verfügbar.',
+                        {
+                            status: 503,
+                            headers: {
+                                'Content-Type': 'text/plain'
+                            }
+                        }
+                    );
+
                 }
-
-                return Response.error();
 
             })
     );
 
 });
 
+
+// =====================================
 // ACTIVATE
+// =====================================
+
 self.addEventListener('activate', event => {
 
     event.waitUntil(
         caches.keys()
             .then(keys => Promise.all(
+
                 keys
                     .filter(key => key !== CACHE_NAME)
                     .map(key => caches.delete(key))
+
             ))
             .then(() => self.clients.claim())
     );
