@@ -6,7 +6,7 @@
 // =====================================
 
 if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/RID/js/sw.js')
+    navigator.serviceWorker.register('/RID/sw.js')
         .then(reg => {
             console.log('Service Worker registriert:', reg);
         })
