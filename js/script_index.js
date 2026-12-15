@@ -6,15 +6,22 @@
 // =====================================
 
 if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/RID/sw.js')
+
+    window.addEventListener('load', () => {
+
+        navigator.serviceWorker.register('/RID/sw.js', {
+            scope: '/RID/'
+        })
         .then(reg => {
             console.log('Service Worker registriert:', reg);
         })
         .catch(err => {
             console.error('Service Worker Fehler:', err);
         });
-}
 
+    });
+
+}
 
 // =====================================
 // 2. KATEGORIEN-FILTER
