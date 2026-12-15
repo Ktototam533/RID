@@ -8,7 +8,12 @@ const urlsToCache = [
     '/RID/rezepte.html',
     '/RID/favoriten.html',
     '/RID/einkaufsliste.html',
-    '/RID/chef.png'
+    '/RID/chef.png',
+    '/RID/css/style_index.css'
+    '/RID/css/style_rezepte.css'
+    '/RID/css/style_einkaufsliste.css'
+    '/RID/css/style_favoriten.css'
+    
 ];
 
 // INSTALL
