@@ -17,7 +17,7 @@
       "purpose": "any"
     },
     {
-      "src": "./chef.png",
+      "src": "/RID/chef.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
