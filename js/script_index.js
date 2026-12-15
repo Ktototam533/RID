@@ -441,11 +441,12 @@ if (newRecipeForm) {
 }
 
 
-// =====================================
-// 11. REZEPT BEARBEITEN
-// =====================================
 
-recipeContainer.addEventListener('click', function(event) {
+ // =====================================
+ // 11. REZEPT BEARBEITEN UND LÖSCHEN
+ // =====================================
+
+ recipeContainer.addEventListener('click', function(event) {
 
     const button = event.target.closest('button[data-action]');
 
@@ -454,11 +455,15 @@ recipeContainer.addEventListener('click', function(event) {
     const id = button.dataset.recipeId;
 
     const recipe = userRecipes.find(
-        item => item.id === id
+        item => String(item.id) === String(id)
     );
 
-    if (!recipe) return;
+    if (!recipe) {
+        alert('Rezept wurde nicht gefunden.');
+        return;
+    }
 
+    // BEARBEITEN
     if (button.dataset.action === 'edit') {
 
         const newTitle = prompt(
@@ -466,7 +471,9 @@ recipeContainer.addEventListener('click', function(event) {
             recipe.title
         );
 
-        if (newTitle === null || !newTitle.trim()) return;
+        if (newTitle === null || !newTitle.trim()) {
+            return;
+        }
 
         const oldTitle = recipe.title;
 
@@ -478,16 +485,15 @@ recipeContainer.addEventListener('click', function(event) {
         }
 
         renderUserRecipes();
+
+        alert('Rezept erfolgreich bearbeitet!');
     }
 
-    // =====================================
-    // 12. REZEPT LÖSCHEN
-    // =====================================
-
+    // LÖSCHEN
     if (button.dataset.action === 'delete') {
 
         const confirmed = confirm(
-            `Möchtest du "${recipe.title}" wirklich löschen?`
+            'Möchtest du "' + recipe.title + '" wirklich löschen?'
         );
 
         if (!confirmed) return;
@@ -495,7 +501,7 @@ recipeContainer.addEventListener('click', function(event) {
         const oldRecipes = [...userRecipes];
 
         userRecipes = userRecipes.filter(
-            item => item.id !== id
+            item => String(item.id) !== String(id)
         );
 
         if (!saveUserRecipes()) {
@@ -504,9 +510,12 @@ recipeContainer.addEventListener('click', function(event) {
         }
 
         renderUserRecipes();
+
+        alert('Rezept erfolgreich gelöscht!');
     }
 
 });
+
 
 
 // =====================================
