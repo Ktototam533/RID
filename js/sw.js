@@ -1,20 +1,20 @@
 
 const CACHE_NAME = 'recipeBox-v1';
 
+const BASE_PATH = '/RID/';
+
 const urlsToCache = [
-    '/rezeptid/',
-    '/rezeptid/index.html'
+    BASE_PATH,
+    BASE_PATH + 'index.html'
 ];
 
 // INSTALL
 self.addEventListener('install', event => {
 
-    self.skipWaiting();
-
     event.waitUntil(
-        caches.open(CACHE_NAME).then(cache => {
-            return cache.addAll(urlsToCache);
-        })
+        caches.open(CACHE_NAME)
+            .then(cache => cache.addAll(urlsToCache))
+            .then(() => self.skipWaiting())
     );
 
 });
@@ -22,16 +22,40 @@ self.addEventListener('install', event => {
 // FETCH
 self.addEventListener('fetch', event => {
 
+    if (event.request.method !== 'GET') return;
+
+    const url = new URL(event.request.url);
+
+    if (url.origin !== self.location.origin) return;
+
     event.respondWith(
-        caches.match(event.request).then(response => {
+        fetch(event.request)
+            .then(response => {
 
-            return response || fetch(event.request);
+                if (response.ok) {
+                    const copy = response.clone();
 
-        }).catch(() => {
+                    caches.open(CACHE_NAME).then(cache => {
+                        cache.put(event.request, copy);
+                    });
+                }
 
-            return caches.match('/rezeptid/index.html');
+                return response;
 
-        })
+            })
+            .catch(async () => {
+
+                const cached = await caches.match(event.request);
+
+                if (cached) return cached;
+
+                if (event.request.mode === 'navigate') {
+                    return caches.match(BASE_PATH + 'index.html');
+                }
+
+                return Response.error();
+
+            })
     );
 
 });
@@ -39,6 +63,14 @@ self.addEventListener('fetch', event => {
 // ACTIVATE
 self.addEventListener('activate', event => {
 
-    event.waitUntil(clients.claim());
+    event.waitUntil(
+        caches.keys()
+            .then(keys => Promise.all(
+                keys
+                    .filter(key => key !== CACHE_NAME)
+                    .map(key => caches.delete(key))
+            ))
+            .then(() => self.clients.claim())
+    );
 
 });
